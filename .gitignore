@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+references/
+outputs/*.wav
+outputs/*.mp3
+outputs/*.flac
+outputs/*.json
+tracks/*.mp3
+tracks/*.wav
+tracks/*.flac
+tracks/*.m4a
+.cache/
+
+# 本地版权音乐素材（不纳入仓库）
+music/

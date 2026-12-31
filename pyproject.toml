@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automix"
+version = "0.8.0"
+description = "Standalone local AI DJ audio analysis and transition engine"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "soundfile",
+    "librosa",
+    "pedalboard",
+    "mutagen",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+automix = "automix.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

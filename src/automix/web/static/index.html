@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoMix v0.8 — Serato-Style AI DJ Console</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <span class="brand-name">AutoMix</span>
+      <span class="version-badge">v0.8</span>
+      <span class="device-pill" id="devicePill">Loading...</span>
+      <span class="model-pill" id="modelPill">TemporalDJNet: —</span>
+    </div>
+    <nav class="tab-bar-top">
+      <button class="tab-btn active" data-tab="tab-console">🎛 DJ 混音台</button>
+      <button class="tab-btn" data-tab="tab-live">🎧 连续歌单</button>
+      <button class="tab-btn" data-tab="tab-lab">📼 渲染实验室</button>
+    </nav>
+    <div class="folder-bar">
+      <input type="text" id="folderInput" placeholder="D:\AutoMix\music" spellcheck="false" />
+      <button class="btn btn-secondary btn-mini" id="scanBtn">扫描</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Collapsible Sidebar -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>本地曲库 / Set Queue</h2>
+          <button class="btn btn-mini" id="reorderBtn" title="按 BPM 和 Camelot 调性自动排序">谐波排歌</button>
+        </div>
+        <div class="dropzone" id="dropzone">
+          拖拽 MP3 / FLAC / WAV 上传，或点击选择
+          <input type="file" id="fileInput" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.aiff,.opus" multiple hidden />
+        </div>
+        <ul class="track-list" id="trackList"></ul>
+      </section>
+
+      <section class="panel renders-panel">
+        <div class="panel-head">
+          <h2>已导出试听 (A/B)</h2>
+          <button class="btn btn-mini" id="refreshRendersBtn">刷新</button>
+        </div>
+        <ul class="render-list" id="renderList"></ul>
+      </section>
+    </aside>
+
+    <!-- Main Stage -->
+    <section class="stage">
+      <!-- ==================== TAB 1: SERATO-STYLE DJ CONSOLE ==================== -->
+      <div class="tab-pane active" id="tab-console">
+        <!-- Visual Transition Timing & Overview Waveforms -->
+        <div class="panel timing-panel">
+          <div class="overview-grid">
+            <div class="overview-box deck-a-accent">
+              <div class="ov-head">
+                <span class="ov-badge a">DECK A 出歌</span>
+                <select id="studioTrackA" class="ov-select"></select>
+                <span class="ov-info" id="ovInfoA">—</span>
+              </div>
+              <canvas id="overviewA" width="600" height="58" title="点击或拖动选择 Deck A 的 Mix-Out 出歌点"></canvas>
+              <div class="ov-nudge">
+                <span class="ov-cue-text">Mix-Out: <strong id="studioOutBarVal">0</strong> (<span id="studioOutTimeVal">00:00</span>)</span>
+                <div class="nudge-btns">
+                  <button class="btn btn-tiny" data-nudge="a:-8">-8</button>
+                  <button class="btn btn-tiny" data-nudge="a:-4">-4</button>
+                  <button class="btn btn-tiny" data-nudge="a:-1">-1</button>
+                  <button class="btn btn-tiny" data-nudge="a:1">+1</button>
+                  <button class="btn btn-tiny" data-nudge="a:4">+4</button>
+                  <button class="btn btn-tiny" data-nudge="a:8">+8</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="overview-box deck-b-accent">
+              <div class="ov-head">
+                <span class="ov-badge b">DECK B 进歌</span>
+                <select id="studioTrackB" class="ov-select"></select>
+                <span class="ov-info" id="ovInfoB">—</span>
+              </div>
+              <canvas id="overviewB" width="600" height="58" title="点击或拖动选择 Deck B 的 Mix-In 进歌点"></canvas>
+              <div class="ov-nudge">
+                <span class="ov-cue-text">Mix-In: <strong id="studioInBarVal">0</strong> (<span id="studioInTimeVal">00:00</span>)</span>
+                <div class="nudge-btns">
+                  <button class="btn btn-tiny" data-nudge="b:-8">-8</button>
+                  <button class="btn btn-tiny" data-nudge="b:-4">-4</button>
+                  <button class="btn btn-tiny" data-nudge="b:-1">-1</button>
+                  <button class="btn btn-tiny" data-nudge="b:1">+1</button>
+                  <button class="btn btn-tiny" data-nudge="b:4">+4</button>
+                  <button class="btn btn-tiny" data-nudge="b:8">+8</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transition Duration & Sync Control Strip -->
+          <div class="timing-strip">
+            <div class="timing-group">
+              <span class="lbl">接歌时长</span>
+              <div class="bar-pills" id="overlapPills">
+                <button class="pill-btn" data-bars="4">4b</button>
+                <button class="pill-btn" data-bars="8">8b</button>
+                <button class="pill-btn" data-bars="16">16b</button>
+                <button class="pill-btn" data-bars="24">24b</button>
+                <button class="pill-btn active" data-bars="32">32b</button>
+                <button class="pill-btn" data-bars="48">48b</button>
+              </div>
+              <input type="number" id="customBarsInput" min="2" max="64" step="1" value="32" class="tiny-num" />
+              <span class="dur-readout" id="overlapDurReadout">32 Bars · 62.4s</span>
+            </div>
+
+            <div class="timing-group">
+              <span class="lbl">B 拍微调</span>
+              <button class="btn btn-tiny" data-slip="-1">-1 拍</button>
+              <button class="btn btn-tiny" data-slip="0" id="beatSlipReadout">0 拍</button>
+              <button class="btn btn-tiny" data-slip="1">+1 拍</button>
+            </div>
+
+            <div class="timing-group">
+              <span class="lbl">前后缓冲</span>
+              <select id="leadBarsSelect" class="ctrl-select-sm">
+                <option value="0">0b</option>
+                <option value="4" selected>4b</option>
+                <option value="8">8b</option>
+              </select>
+            </div>
+
+            <button class="btn btn-neon btn-mini" id="applyTimingBtn">⚡ 应用时间并同步加载双碟</button>
+          </div>
+
+          <!-- Stacked Serato Parallel Waveform -->
+          <div class="stacked-wrap">
+            <canvas id="stackedWfCanvas" width="1200" height="128" title="点击任意位置跳转播放"></canvas>
+            <div class="stacked-meta">
+              <span id="studioCurTime">00:00.00</span>
+              <span class="studio-deck-status" id="studioDeckStatus">点「应用时间」或「播放」加载 8 轨对齐双碟</span>
+              <span id="studioTotTime">00:00.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware 2-Deck + Center 2-Channel Mixer -->
+        <div class="console-chassis">
+          <!-- DECK A (Left) -->
+          <div class="deck-unit deck-a-unit">
+            <div class="deck-unit-head">
+              <div>
+                <span class="deck-tag a">DECK A</span>
+                <div class="deck-title" id="deckTitleA">—</div>
+              </div>
+              <div class="deck-stats">
+                <span class="stat-bpm" id="deckBpmA">— BPM</span>
+                <span class="cam-badge" id="deckCamA">—</span>
+              </div>
+            </div>
+            <div class="stems-section-lbl">SERATO STEMS <span class="key-hint">(快捷键 1 2 3 4)</span></div>
+            <div class="stem-pads-grid" id="stemPadsA"></div>
+          </div>
+
+          <!-- CENTER 2-CHANNEL DJ MIXER -->
+          <div class="mixer-unit">
+            <div class="mixer-head">
+              <span class="ch-lbl a">CH A</span>
+              <span class="mixer-logo">DJM · AI-2X</span>
+              <span class="ch-lbl b">CH B</span>
+            </div>
+
+            <div class="mixer-strips">
+              <!-- Channel A Controls -->
+              <div class="ch-strip" data-ch="a">
+                <div class="knob-row" data-knob="a:hi" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">HI <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row" data-knob="a:mid" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">MID <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row" data-knob="a:low" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">LOW <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row filter-knob" data-knob="a:filter" data-min="-1" data-max="1" data-default="0" data-unit="">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">FILTER <span class="knob-val">0%</span></div>
+                </div>
+                <div class="knob-row echo-knob" data-knob="a:echo" data-min="0" data-max="1" data-default="0" data-unit="">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">ECHO <span class="knob-val">0%</span></div>
+                </div>
+                <div class="fader-vu-row">
+                  <div class="vu-meter"><div class="vu-fill" id="vuA"></div></div>
+                  <div class="vfader-wrap">
+                    <input type="range" class="vfader" id="faderA" min="0" max="1" step="0.01" value="1" orient="vertical" />
+                  </div>
+                </div>
+                <div class="ch-fader-val" id="faderValA">100%</div>
+              </div>
+
+              <!-- Echo Beat Div Center Strip -->
+              <div class="mixer-center-col">
+                <div class="echo-div-box">
+                  <div class="lbl-xs">ECHO</div>
+                  <select id="echoDivSelect" class="ctrl-select-xs">
+                    <option value="0.5">1/2</option>
+                    <option value="0.75" selected>3/4</option>
+                    <option value="1">1B</option>
+                  </select>
+                </div>
+                <div class="lock-badge" id="kickLockBadge">🔒 SYNC</div>
+                <button class="btn btn-tiny reset-mixer-btn" id="resetMixerBtn" title="重置所有旋钮与推子">重置</button>
+              </div>
+
+              <!-- Channel B Controls -->
+              <div class="ch-strip" data-ch="b">
+                <div class="knob-row" data-knob="b:hi" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">HI <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row" data-knob="b:mid" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">MID <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row" data-knob="b:low" data-min="-24" data-max="6" data-default="0" data-unit="dB">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">LOW <span class="knob-val">0</span></div>
+                </div>
+                <div class="knob-row filter-knob" data-knob="b:filter" data-min="-1" data-max="1" data-default="0" data-unit="">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">FILTER <span class="knob-val">0%</span></div>
+                </div>
+                <div class="knob-row echo-knob" data-knob="b:echo" data-min="0" data-max="1" data-default="0" data-unit="">
+                  <div class="knob"><div class="knob-dot"></div></div>
+                  <div class="knob-lbl">ECHO <span class="knob-val">0%</span></div>
+                </div>
+                <div class="fader-vu-row">
+                  <div class="vfader-wrap">
+                    <input type="range" class="vfader" id="faderB" min="0" max="1" step="0.01" value="1" orient="vertical" />
+                  </div>
+                  <div class="vu-meter"><div class="vu-fill" id="vuB"></div></div>
+                </div>
+                <div class="ch-fader-val" id="faderValB">100%</div>
+              </div>
+            </div>
+
+            <!-- Crossfader -->
+            <div class="crossfader-box">
+              <div class="xf-labels"><span class="a">A</span><span>CROSSFADER</span><span class="b">B</span></div>
+              <input type="range" id="crossfader" class="xfader" min="0" max="1" step="0.005" value="0.5" title="双击回中" />
+            </div>
+          </div>
+
+          <!-- DECK B (Right) -->
+          <div class="deck-unit deck-b-unit">
+            <div class="deck-unit-head">
+              <div>
+                <span class="deck-tag b">DECK B</span>
+                <div class="deck-title" id="deckTitleB">—</div>
+              </div>
+              <div class="deck-stats">
+                <span class="stat-bpm" id="deckBpmB">— BPM</span>
+                <span class="cam-badge" id="deckCamB">—</span>
+              </div>
+            </div>
+            <div class="stems-section-lbl">SERATO STEMS <span class="key-hint">(快捷键 7 8 9 0)</span></div>
+            <div class="stem-pads-grid" id="stemPadsB"></div>
+          </div>
+        </div>
+
+        <!-- Transport, Mode Switch & Live Recording Strip -->
+        <div class="panel transport-strip">
+          <div class="t-left">
+            <button class="btn btn-primary" id="studioPlayBtn">▶ PLAY (Space)</button>
+            <button class="btn btn-secondary btn-mini" id="studioCueBtn" title="快捷键 C">⏮ CUE</button>
+            <button class="btn btn-accent btn-mini" id="studioMidBtn" disabled>⚡ 接歌起点 (-3s)</button>
+            <label class="toggle"><input type="checkbox" id="studioLoopToggle" checked /> 循环</label>
+          </div>
+
+          <div class="mode-switch" id="modeSwitch">
+            <button class="mode-btn active" data-mode="manual">🎛 手动操控</button>
+            <button class="mode-btn" data-mode="auto">📈 自动曲线回放</button>
+          </div>
+
+          <div class="t-right">
+            <button class="btn btn-rec" id="recBtn" title="录制你在接歌区间内的手动推拉/旋钮操作，可直接转为训练样本">● REC 录制操作</button>
+            <button class="btn btn-neon btn-mini" id="studioTrainBtn">🧠 保存并训练 AI</button>
+          </div>
+        </div>
+
+        <div class="studio-msg-bar">
+          <span class="train-result" id="trainResult">手动模式下可随时拧动 HI/MID/LOW/FILTER/ECHO、推子、Crossfader 与 Stems 垫片；双击旋钮回中。</span>
+          <span class="shortcut-hint">Space 播停 · C 回起点 · Ctrl+Z/Y 撤回/重做 · 1-4 / 7-0 切换 Stem</span>
+        </div>
+
+        <!-- Collapsible Curve Editor & Demo Training History -->
+        <details class="panel curve-drawer" id="curveDrawer">
+          <summary class="drawer-summary">
+            <span>📈 展开自动化曲线精修 &amp; 私人示范训练记录 (<span id="demoCountLabel">0 条样本</span>)</span>
+            <span class="drawer-hint">点击展开</span>
+          </summary>
+          <div class="drawer-body">
+            <div class="panel-head">
+              <div class="preset-btns">
+                <button class="btn btn-mini" data-preset="stem_progressive">Progressive</button>
+                <button class="btn btn-mini" data-preset="stem_drums_first">Drums First</button>
+                <button class="btn btn-mini" data-preset="stem_vocal_bridge">Vocal Bridge</button>
+                <button class="btn btn-mini btn-accent" id="loadModelCurvesBtn">🧠 载入我的模型</button>
+                <button class="btn btn-secondary btn-mini" id="studioUndoBtn" disabled>↶ 撤回</button>
+                <button class="btn btn-secondary btn-mini" id="studioRedoBtn" disabled>↷ 重做</button>
+              </div>
+              <div class="drawer-right">
+                <input type="text" id="demoNoteInput" placeholder="样本备注 (如：早切人声)" class="note-input" />
+                <button class="btn btn-secondary btn-mini" id="studioAuditionBtn">💾 导出精修 WAV</button>
+              </div>
+            </div>
+            <div class="curve-legend" id="curveLegend"></div>
+            <div class="curve-canvas-wrap">
+              <canvas id="curveCanvas" width="1100" height="230"></canvas>
+              <div class="curve-axis"><span>0% (进歌起点)</span><span>25%</span><span>50% (中点)</span><span>75%</span><span>100%</span></div>
+            </div>
+            <ul class="demo-list" id="demoList" style="margin-top:10px;"></ul>
+          </div>
+        </details>
+      </div>
+
+      <!-- ==================== TAB 2: LIVE CONTINUOUS AUTOMIX PLAYER ==================== -->
+      <div class="tab-pane" id="tab-live">
+        <div class="panel">
+          <div class="deck-top">
+            <div>
+              <div class="now-playing-label">LIVE GAPLESS AUTOMIX · WEB AUDIO ENGINE</div>
+              <h1 class="now-title" id="liveTitle">勾选左侧至少 2 首歌，点「开始连续播放」零等待起播</h1>
+            </div>
+            <div class="stage-hud" id="liveHud">STANDBY</div>
+          </div>
+
+          <div class="live-controls">
+            <select id="liveStyleSelect" class="ctrl-select">
+              <option value="auto">Auto 智能选型 (含分轨)</option>
+              <option value="stem_progressive">Stem Progressive (32b)</option>
+              <option value="my_ai_dj">🧠 My AI DJ (自训模型)</option>
+              <option value="stem_drums_first">Stem Drums First (16b)</option>
+              <option value="stem_vocal_bridge">Stem Vocal Bridge (16b)</option>
+              <option value="loop_build_drop">Loop Build + Drop (纯鼓滚奏)</option>
+              <option value="smooth_long">Smooth Long (32b EQ)</option>
+              <option value="bass_swap">Bass Swap (16b EQ)</option>
+            </select>
+            <button class="btn btn-neon" id="liveStartBtn">▶ 开始连续播放 (零等待)</button>
+            <button class="btn btn-primary" id="livePauseBtn" disabled>⏸ 暂停 (Space)</button>
+            <button class="btn btn-accent" id="liveJumpBtn" disabled>⏭ 跳到接歌前 5 秒</button>
+            <button class="btn btn-secondary" id="liveStopBtn" disabled>■ 停止</button>
+          </div>
+
+          <div class="live-progress-wrap">
+            <div class="live-progress-track">
+              <div class="live-progress-fill" id="liveProgressFill"></div>
+            </div>
+            <div class="time-row">
+              <span id="liveCurLabel">00:00</span>
+              <span id="livePhaseHint">第 1 首即刻播放，GPU 在后台悄悄预算下一段过渡</span>
+              <span id="liveEndLabel">00:00</span>
+            </div>
+          </div>
+
+          <div class="panel-head" style="margin-top:14px;">
+            <h2>后台预计算队列 (GPU Bridge Pre-Renderer)</h2>
+          </div>
+          <ul class="bridge-list" id="bridgeList">
+            <li class="bridge-empty">尚未启动连续播放会话。</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 3: RENDER LAB & A/B COMPARE ==================== -->
+      <div class="tab-pane" id="tab-lab">
+        <div class="panel deck-panel">
+          <div class="deck-top">
+            <div>
+              <div class="now-playing-label">NOW AUDITIONING</div>
+              <h1 class="now-title" id="nowTitle">请选择左侧已导出试听或渲染新混音</h1>
+            </div>
+            <div class="stage-hud" id="stageHud">IDLE</div>
+          </div>
+
+          <div class="waveform-wrap">
+            <canvas id="waveformCanvas" width="1200" height="170"></canvas>
+            <div class="time-row">
+              <span id="curTime">00:00.00</span>
+              <span id="transitionRangeHint"></span>
+              <span id="totTime">00:00.00</span>
+            </div>
+          </div>
+
+          <div class="transport">
+            <button class="btn btn-primary" id="playBtn">▶ 播放 (Space)</button>
+            <button class="btn btn-accent" id="jumpBtn">⚡ 跳到接歌前 3s</button>
+            <button class="btn btn-secondary" id="abPrevBtn" title="保持进度一键切换对比">A/B 切换</button>
+            <div class="spacer"></div>
+            <label class="vol-label">音量 <input type="range" id="volSlider" min="0" max="1" step="0.02" value="0.88" /></label>
+          </div>
+          <audio id="audioEl" preload="auto"></audio>
+        </div>
+
+        <div class="panel director-panel">
+          <div class="panel-head">
+            <h2>AI 接歌导演台 (Transition Director)</h2>
+            <span class="selected-count" id="selectedCount">已选 0 首</span>
+          </div>
+
+          <div class="style-grid" id="styleGrid">
+            <button class="style-pill active" data-style="stem_progressive"><strong>Stem Progressive</strong><span>32小节 4轨长混 + 人声避让</span></button>
+            <button class="style-pill" data-style="my_ai_dj"><strong>🧠 My AI DJ</strong><span>由你的示范曲线驱动</span></button>
+            <button class="style-pill" data-style="loop_build_drop"><strong>Loop Build + Drop 🔥</strong><span>8小节 纯鼓滚奏 → 爆切Drop</span></button>
+            <button class="style-pill" data-style="stem_drums_first"><strong>Stem Drums First</strong><span>16小节 先鼓后旋律</span></button>
+            <button class="style-pill" data-style="stem_vocal_bridge"><strong>Stem Vocal Bridge</strong><span>16小节 人声悬空桥接</span></button>
+            <button class="style-pill" data-style="smooth_long"><strong>Smooth Long</strong><span>32小节 纯EQ丝滑长混</span></button>
+            <button class="style-pill" data-style="bass_swap"><strong>Bass Swap</strong><span>16小节 低频互换</span></button>
+            <button class="style-pill" data-style="auto"><strong>Auto 智能选型</strong><span>按BPM/调性自动决策</span></button>
+          </div>
+
+          <div class="render-bar">
+            <div class="opt-group">
+              <label>重叠小节</label>
+              <select id="barsSelect">
+                <option value="">Auto</option>
+                <option value="8">8 Bars</option>
+                <option value="16">16 Bars</option>
+                <option value="32">32 Bars</option>
+              </select>
+            </div>
+            <label class="toggle"><input type="checkbox" id="previewToggle" checked /> 快速试听</label>
+            <label class="toggle"><input type="checkbox" id="reorderToggle" checked /> 自动谐波排歌</label>
+            <label class="toggle"><input type="checkbox" id="autoStemsToggle" checked /> Auto启用分轨</label>
+            <div class="spacer"></div>
+            <button class="btn btn-neon" id="renderBtn">🎬 渲染 AI 混音</button>
+          </div>
+          <div class="job-status" id="jobStatus"></div>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>接歌遥测</h2></div>
+            <div class="metrics">
+              <div class="metric-card"><span>Kick Phase Lock</span><strong id="mKickLock">—</strong></div>
+              <div class="metric-card"><span>BPM Flow</span><strong id="mBpmFlow">—</strong></div>
+              <div class="metric-card"><span>Camelot Score</span><strong id="mCamelot">—</strong></div>
+              <div class="metric-card"><span>Gain Match B</span><strong id="mGainB">—</strong></div>
+              <div class="metric-card"><span>Adaptive EQ Duck</span><strong id="mEqDuck">—</strong></div>
+              <div class="metric-card"><span>Vocal Clash Guard</span><strong id="mVocal">—</strong></div>
+            </div>
+            <div class="reason-box" id="reasonBox">选择任意已导出文件查看详细接歌参数。</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>4 轨能量分布</h2></div>
+            <canvas id="stemsCanvas" width="600" height="170"></canvas>
+            <div class="stem-hint" id="stemHint">载入 `stem_*` / `my_ai_dj` 文件可查看 4 轨热力图。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
